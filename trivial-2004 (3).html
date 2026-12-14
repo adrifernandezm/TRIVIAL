@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trivial</title>
+<style>
+  :root { --bg:#f4efe6; --ink:#1d1d1d; --card:#ffffff; --muted:#8a8a8a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { text-align:center; padding:18px 16px 6px; }
+  h1 { margin:0; font-family: Georgia, serif; font-size:clamp(2rem, 6vw, 3rem); letter-spacing:4px; }
+
+  .layout { max-width:1100px; margin:0 auto; padding:8px 16px 40px; display:grid; grid-template-columns: minmax(0, 1fr) 320px; gap:20px; align-items:start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+  .board-wrap { width:100%; }
+  .board-wrap svg { width:100%; height:auto; display:block; }
+  .turn-line { text-align:center; font-size:15px; margin-top:6px; color:var(--muted); }
+
+  .side { display:flex; flex-direction:column; gap:12px; }
+  .team-card { background:var(--card); border-radius:14px; padding:12px 14px; box-shadow:0 1px 4px rgba(0,0,0,.08); border:3px solid transparent; }
+  .team-card.turn { border-color:var(--ink); }
+  .team-top { display:flex; align-items:center; gap:8px; }
+  .team-top input { flex:1; min-width:0; border:1px solid #ddd; border-radius:8px; padding:6px 8px; font-size:15px; font-weight:700; }
+  .team-score { font-size:52px; font-weight:800; line-height:1; margin:6px 0 2px; text-align:center; }
+  .team-where { font-size:12px; color:var(--muted); text-align:center; min-height:16px; }
+  .team-adjust { display:flex; justify-content:center; gap:8px; margin-top:6px; }
+
+  .dice-box { background:var(--card); border-radius:14px; padding:14px; text-align:center; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .dice { width:64px; height:64px; margin:0 auto 10px; border:3px solid var(--ink); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; background:#fff; }
+  .dice-big { width:100%; padding:14px; font-size:18px; font-weight:700; }
+
+  button { font:inherit; cursor:pointer; border:none; border-radius:8px; padding:8px 12px; background:#333; color:#fff; }
+  button:hover { filter:brightness(1.1); }
+  button.ghost { background:#e5e0d6; color:var(--ink); }
+  button.small { padding:4px 10px; }
+  button.ok { background:#43a047; color:#fff; }
+  button.bad { background:#e53935; color:#fff; }
+  button:disabled { opacity:.6; cursor:not-allowed; }
+
+  .tools { display:flex; gap:8px; justify-content:center; margin-top:4px; flex-wrap:wrap; }
+
+  /* Comodín: botón circular */
+  .comodin-btn {
+    position:fixed; right:18px; bottom:18px; width:84px; height:84px; border-radius:50%;
+    padding:0; background:#ffd23f; color:#1d1d1d; border:4px solid #1d1d1d;
+    box-shadow:0 5px 0 #1d1d1d; font-family:Georgia, serif; font-size:13px; font-weight:800;
+    line-height:1.1; letter-spacing:.5px; z-index:5; transition:transform .1s, box-shadow .1s;
+  }
+  .comodin-btn:hover { filter:none; transform:translateY(2px); box-shadow:0 3px 0 #1d1d1d; }
+  .comodin-btn:active { transform:translateY(5px); box-shadow:0 0 0 #1d1d1d; }
+  .comodin-btn span { display:block; font-size:10px; font-weight:700; }
+
+  /* Modal */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; padding:16px; z-index:10; }
+  .overlay.open { display:flex; }
+  .modal { background:#fff; border-radius:16px; max-width:560px; width:100%; padding:22px; border-top:10px solid var(--c, #333); max-height:90vh; overflow:auto; }
+  .modal .tag { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--c, #333); }
+  .modal .question { font-size:21px; margin:10px 0 14px; line-height:1.35; }
+  .media-slot { border:2px dashed #bbb; border-radius:10px; padding:20px; text-align:center; color:var(--muted); margin-bottom:12px; background:#fafafa; }
+  .media-slot img { max-width:100%; border-radius:8px; }
+  .media-slot audio { width:100%; }
+  .choices { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+  .choices.row { flex-direction:row; flex-wrap:wrap; }
+  .choices button { padding:12px; font-size:16px; background:#f1ede4; color:var(--ink); text-align:left; }
+  .choices.row button { flex:1; text-align:center; font-weight:700; }
+  .fill-row { display:flex; gap:8px; margin-bottom:12px; }
+  .fill-row input { flex:1; border:2px solid #ddd; border-radius:8px; padding:10px; font-size:16px; }
+  .answer { display:none; background:#f1f8f1; border-radius:10px; padding:12px; font-weight:600; margin-bottom:12px; }
+  .answer.show { display:block; }
+  .award { display:none; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  .award.show { display:flex; }
+  .modal-actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TRIVIAL</h1>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="board-wrap">
+      <svg id="board" viewBox="0 0 600 600" role="img" aria-label="Tablero del trivial"></svg>
+    </div>
+    <div class="turn-line" id="turnLine"></div>
+  </div>
+
+  <div class="side">
+    <div class="dice-box">
+      <div class="dice" id="dice">–</div>
+      <button class="dice-big" id="rollBtn" onclick="rollDice()">Tirar dado</button>
+      <div class="turn-line" id="rollInfo" style="margin-top:8px"></div>
+    </div>
+
+    <div id="teams" style="display:flex;flex-direction:column;gap:12px"></div>
+
+    <div class="tools">
+      <button class="ghost small" onclick="addTeam()">+ Equipo</button>
+      <button class="ghost small" onclick="resetGame()">Nueva partida</button>
+    </div>
+  </div>
+</div>
+
+<button class="comodin-btn" onclick="openComodin()" aria-label="Comodín"><span>★</span>COMODÍN</button>
+
+<div class="overlay" id="overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal" onclick="event.stopPropagation()"></div>
+</div>
+
+<script>
+/* ==========================================================
+   DATOS DEL TRIVIAL
+   Formatos (campo "fmt"):
+   - "open" (por defecto): respuesta abierta. { q, a }
+   - "tf":    verdadero o falso. { q, a: true|false }
+   - "test":  tipo test. { q, options: [...], a: índice correcto }
+   - "fill":  rellenar. { q con "____", a: "respuesta" }
+   Imagen/audio: añade type: "img" o "audio" y media: "media/archivo"
+   ========================================================== */
+const CATEGORIES = [
+  { id: 'geo', name: 'Geografía', color: '#2b6cb0', questions: [
+    { fmt: 'test', q: '¿Cuál es la capital de Mongolia?', options: ['Ulán Bator', 'Astaná', 'Bishkek', 'Kabul'], a: 0 },
+    { fmt: 'tf', q: 'El río Danubio atraviesa Budapest.', a: true },
+    { q: '¿Cuál es el país más pequeño del mundo?', a: 'La Ciudad del Vaticano' },
+    { fmt: 'fill', q: 'El desierto de Atacama se encuentra en ____.', a: 'Chile' },
+    { q: '¿Qué país tiene más husos horarios?', a: 'Francia (por sus territorios de ultramar)' },
+    { fmt: 'test', q: '¿Cuál es la capital de Australia?', options: ['Sídney', 'Melbourne', 'Canberra', 'Perth'], a: 2 }
+  ]},
+  { id: 'cine', name: 'Cine y series', color: '#d53f8c', questions: [
+    { q: '¿Quién pone la voz original en inglés de Mufasa en El rey león (1994)?', a: 'James Earl Jones' },
+    { fmt: 'tf', q: 'Toy Story (1995) fue la primera película completamente animada por ordenador.', a: true },
+    { fmt: 'test', q: '¿Qué director está detrás de El club de la lucha (1999)?', options: ['Christopher Nolan', 'David Fincher', 'Danny Boyle', 'Darren Aronofsky'], a: 1 },
+    { q: '¿Cómo se llama la tortuga marina que ayuda a Marlin en Buscando a Nemo?', a: 'Crush' },
+    { fmt: 'fill', q: 'Quién interpreta a Eleven en Stranger Things: ____ Brown.', a: 'Millie Bobby' },
+    { q: '¿Cómo se llama la bruja que dirige los baños en El viaje de Chihiro?', a: 'Yubaba' },
+    { q: '¿Quién compuso la banda sonora de la saga Star Wars original?', a: 'John Williams' },
+    { fmt: 'test', q: '¿En qué año se estrenó la primera película de Piratas del Caribe?', options: ['2001', '2003', '2006', '2009'], a: 1 },
+    { q: '¿Qué director es responsable de El laberinto del fauno (2006)?', a: 'Guillermo del Toro' },
+    { q: '¿Cómo se llama el verdadero nombre del villano de Los Increíbles, el que se hace llamar Syndrome?', a: 'Buddy Pine' },
+    { fmt: 'fill', q: 'En Shrek, el protagonista es un ____ verde.', a: 'Ogro' },
+    { q: 'Adivina la película por la imagen (tres pistas, de más difícil a más fácil).', a: '(pendiente de respuesta)', type: 'img' },
+    { q: 'Suena el tema principal de una película de Hans Zimmer. ¿De cuál es?', a: 'Interstellar (2014)', type: 'audio' }
+  ]},
+  { id: 'cultura', name: 'Cultura', color: '#ecc94b', questions: [
+    { fmt: 'test', q: 'Si quieres ir al Aeropuerto T4 en metro, ¿qué línea te lleva directamente?', options: ['Línea 1', 'Línea 6', 'Línea 8', 'Línea 10'], a: 2 },
+    { fmt: 'tf', q: 'La Línea 6 del metro de Madrid es la circular.', a: true },
+    { fmt: 'fill', q: 'La línea más antigua del metro de Madrid es la Línea ____ (inaugurada en 1919).', a: '1' },
+    { q: '¿En qué estación confluyen las líneas 1, 2 y 3?', a: 'Sol' },
+    { q: 'Quieres ir de Sol a Atocha sin transbordo: ¿qué línea de metro te deja allí?', a: 'Línea 1' },
+    { fmt: 'tf', q: 'La Línea 3 del metro de Madrid es de color amarillo.', a: true }
+  ]},
+  { id: 'musica', name: 'Música', color: '#dd6b20', questions: [
+    { fmt: 'fill', q: 'El álbum Nevermind es de la banda ____.', a: 'Nirvana' },
+    { q: '¿Qué artista español ganó Eurovisión en 1968?', a: 'Massiel' },
+    { q: '¿En qué año salió como single Bohemian Rhapsody de Queen?', a: '1975' },
+    { fmt: 'test', q: '¿Qué cantante es conocido como "The Boss"?', options: ['Bruce Springsteen', 'Elvis Presley', 'Bob Dylan', 'Tom Petty'], a: 0 },
+    { fmt: 'tf', q: 'ABBA es un grupo de Noruega.', a: false },
+    { fmt: 'test', q: '¿Qué cantante lanzó el álbum Thriller en 1982?', options: ['Prince', 'Michael Jackson', 'Madonna', 'Lionel Richie'], a: 1 }
+  ]},
+  { id: 'videojuegos', name: 'Videojuegos', color: '#38a169', questions: [
+    { q: '¿Qué personaje es el protagonista de la saga Metroid?', a: 'Samus Aran' },
+    { fmt: 'tf', q: 'Half-Life salió en 1998.', a: true },
+    { fmt: 'test', q: '¿Qué estudio desarrolló la saga Dark Souls?', options: ['BioWare', 'FromSoftware', 'Ubisoft', 'Rockstar'], a: 1 },
+    { fmt: 'fill', q: 'Minecraft se lanzó oficialmente en el año ____.', a: '2011' },
+    { q: '¿Qué compañía creó la saga The Legend of Zelda?', a: 'Nintendo' },
+    { q: '¿En qué año salió la PlayStation original en Japón?', a: '1994' }
+  ]},
+  { id: 'internet', name: 'Internet y redes', color: '#7b4a2a', questions: [
+    { fmt: 'test', q: '¿En qué año se lanzó el primer iPhone?', options: ['2005', '2007', '2010', '2012'], a: 1 },
+    { fmt: 'tf', q: 'YouTube se creó en 2005.', a: true },
+    { fmt: 'fill', q: 'Instagram se lanzó en el año ____.', a: '2010' },
+    { q: '¿Quiénes fundaron WhatsApp?', a: 'Jan Koum y Brian Acton' },
+    { q: '¿En qué año se fundó Twitter?', a: '2006' },
+    { q: '¿Qué año se fundó Google?', a: '1998' }
+  ]}
+];
+
+const PRUEBAS_ABSURDAS = [
+  'Mímica: haz de una película o canción y que adivinen.',
+  'Emojis: descifra una serie a partir de tres emojis.',
+  '¿Quién lo diría?: lee una frase rara y adivina el personaje o refrán.',
+  'Reto a la camiseta: di un trabalenguas sin equivocarte.',
+  'Imita a un personaje de una serie durante 30 segundos.'
+];
+
+const TEAM_COLORS = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#fb8c00'];
+const SPACES = 30;
+
+/* ==========================================================
+   ESTADO
+   ========================================================== */
+const state = {
+  teams: [],
+  turn: 0,
+  lastRoll: null,
+  used: new Set(),
+  pendingAdvance: false,
+  current: null
+};
+
+function newTeam(n) {
+  return { name: 'Equipo ' + n, score: 0, pos: 0, color: TEAM_COLORS[(n - 1) % TEAM_COLORS.length] };
+}
+state.teams = [newTeam(1), newTeam(2)];
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function norm(s) {
+  return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+/* Cada casilla pertenece a una categoría: 5 casillas por categoría */
+function spaceCat(i) { return Math.floor(i / 5); }
+
+/* ==========================================================
+   DIBUJO DEL TABLERO
+   ========================================================== */
+const CX = 300, CY = 300;
+function pt(r, deg) {
+  const rad = deg * Math.PI / 180;
+  return [CX + r * Math.cos(rad), CY + r * Math.sin(rad)];
+}
+
+function renderBoard() {
+  const RIN = 190, ROUT = 232, RHUB = 88, RTILE = 250;
+  let s = `<rect x="10" y="10" width="580" height="580" rx="26" fill="#bfe0f5" stroke="#1d1d1d" stroke-width="5"/>`;
+
+  for (let k = 0; k < 6; k++) {
+    const a0 = -90 + 60 * k, a1 = a0 + 60;
+    const [p0x, p0y] = pt(RHUB, a0), [p1x, p1y] = pt(RIN, a0);
+    const [p2x, p2y] = pt(RIN, a1), [p3x, p3y] = pt(RHUB, a1);
+    s += `<path d="M${p0x},${p0y} L${p1x},${p1y} A${RIN},${RIN} 0 0,1 ${p2x},${p2y} L${p3x},${p3y} A${RHUB},${RHUB} 0 0,0 ${p0x},${p0y} Z" fill="${CATEGORIES[k].color}" stroke="#1d1d1d" stroke-width="3"/>`;
+  }
+
+  s += `<circle cx="${CX}" cy="${CY}" r="${ROUT}" fill="none" stroke="#1d1d1d" stroke-width="3"/>`;
+
+  for (let i = 0; i < SPACES; i++) {
+    const deg = -90 + (i + 0.5) * 12;
+    const [x, y] = pt(RTILE, deg);
+    const cat = CATEGORIES[spaceCat(i)];
+    const idx = i % 5;
+    const isEmpty = idx >= cat.questions.length;
+    const tri = isEmpty ? '#cfcfcf' : cat.color;
+    s += `
+      <g transform="rotate(${(deg + 90).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">
+        <rect x="${(x - 19).toFixed(1)}" y="${(y - 15).toFixed(1)}" width="38" height="30" rx="4" fill="#ffffff" stroke="#1d1d1d" stroke-width="2"/>
+        <polygon points="${x.toFixed(1)},${(y - 9).toFixed(1)} ${(x + 7).toFixed(1)},${(y + 6).toFixed(1)} ${(x - 7).toFixed(1)},${(y + 6).toFixed(1)}" fill="${tri}" stroke="#1d1d1d" stroke-width="1"/>
+      </g>`;
+  }
+
+  s += `<circle cx="${CX}" cy="${CY}" r="${RHUB}" fill="#ffffff" stroke="#1d1d1d" stroke-width="4"/>`;
+  s += `<text x="${CX}" y="${CY + 7}" text-anchor="middle" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#1d1d1d">TRIVIAL</text>`;
+
+  const n = state.teams.length;
+  state.teams.forEach((t, idx) => {
+    const deg = -90 + (t.pos + 0.5) * 12;
+    const offset = (idx - (n - 1) / 2) * 16;
+    const [bx, by] = pt(RTILE, deg);
+    const rad = deg * Math.PI / 180;
+    const tx = -Math.sin(rad), ty = Math.cos(rad);
+    const x = bx + tx * offset, y = by + ty * offset;
+    const active = idx === state.turn;
+    s += `<polygon points="${x.toFixed(1)},${(y - 12).toFixed(1)} ${(x + 10).toFixed(1)},${(y + 9).toFixed(1)} ${(x - 10).toFixed(1)},${(y + 9).toFixed(1)}" fill="${t.color}" stroke="#1d1d1d" stroke-width="${active ? 3 : 1.5}"/>`;
+  });
+
+  document.getElementById('board').innerHTML = s;
+}
+
+/* ==========================================================
+   RENDER DEL PANEL
+   ========================================================== */
+function renderTeams() {
+  document.getElementById('teams').innerHTML = state.teams.map((t, i) => {
+    const cat = CATEGORIES[spaceCat(t.pos)];
+    return `
+    <div class="team-card ${i === state.turn ? 'turn' : ''}">
+      <div class="team-top">
+        <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><polygon points="10,1 19,17 1,17" fill="${t.color}" stroke="#1d1d1d" stroke-width="1.5"/></svg>
+        <input value="${esc(t.name)}" onchange="renameTeam(${i}, this.value)">
+        ${state.teams.length > 1 ? `<button class="small ghost" onclick="removeTeam(${i})" aria-label="Quitar equipo">✕</button>` : ''}
+      </div>
+      <div class="team-score">${t.score}</div>
+      <div class="team-where">Casilla en: ${esc(cat.name)}</div>
+      <div class="team-adjust">
+        <button class="small ghost" onclick="addPoints(${i}, -1)">−</button>
+        <button class="small" onclick="addPoints(${i}, 1)">+</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderStatus() {
+  const t = state.teams[state.turn];
+  document.getElementById('turnLine').innerHTML = `Turno de <strong>${esc(t.name)}</strong>`;
+  document.getElementById('dice').textContent = state.lastRoll || '–';
+  document.getElementById('rollInfo').textContent = state.lastRoll
+    ? `${t.name} avanza ${state.lastRoll} casilla${state.lastRoll > 1 ? 's' : ''}`
+    : 'Pulsa para tirar el dado';
+}
+
+function render() {
+  renderBoard();
+  renderTeams();
+  renderStatus();
+}
+
+/* ==========================================================
+   EQUIPOS Y TURNOS
+   ========================================================== */
+function renameTeam(i, name) { state.teams[i].name = name.trim() || ('Equipo ' + (i + 1)); render(); }
+function addPoints(i, n) { state.teams[i].score += n; render(); }
+function addTeam() {
+  state.teams.push(newTeam(state.teams.length + 1));
+  render();
+}
+function removeTeam(i) {
+  state.teams.splice(i, 1);
+  if (state.turn >= state.teams.length) state.turn = 0;
+  render();
+}
+function nextTurn() {
+  state.turn = (state.turn + 1) % state.teams.length;
+  state.lastRoll = null;
+}
+function resetGame() {
+  state.teams.forEach(t => { t.score = 0; t.pos = 0; });
+  state.turn = 0;
+  state.lastRoll = null;
+  state.used.clear();
+  render();
+}
+
+/* ==========================================================
+   DADO Y MOVIMIENTO
+   ========================================================== */
+function rollDice() {
+  const t = state.teams[state.turn];
+  const r = 1 + Math.floor(Math.random() * 6);
+  state.lastRoll = r;
+  t.pos = (t.pos + r) % SPACES;
+  render();
+  openRandom(spaceCat(t.pos));
+}
+
+/* ==========================================================
+   PREGUNTAS
+   ========================================================== */
+function openRandom(catIdx) {
+  const cat = CATEGORIES[catIdx];
+  const available = cat.questions
+    .map((_, idx) => idx)
+    .filter(idx => !state.used.has(cat.id + ':' + idx));
+  if (!available.length) {
+    showMessage(cat, 'No quedan preguntas en esta categoría.', true);
+    return;
+  }
+  const pick = available[Math.floor(Math.random() * available.length)];
+  openQuestion(cat.id, pick);
+}
+
+function showMessage(cat, text, advance) {
+  state.pendingAdvance = !!advance;
+  document.getElementById('modal').style.setProperty('--c', cat.color);
+  document.getElementById('modal').innerHTML = `
+    <div class="tag">${esc(cat.name)}</div>
+    <div class="question">${esc(text)}</div>
+    <div class="modal-actions"><button class="ghost" onclick="closeModal()">Cerrar</button></div>`;
+  document.getElementById('overlay').classList.add('open');
+  render();
+}
+
+function openQuestion(catId, idx) {
+  const cat = CATEGORIES.find(c => c.id === catId);
+  const q = cat.questions[idx];
+  state.used.add(catId + ':' + idx);
+  state.pendingAdvance = true;
+  state.current = { cat, q };
+
+  let media = '';
+  if (q.type === 'img') {
+    media = q.media
+      ? `<div class="media-slot"><img src="${esc(q.media)}" alt=""></div>`
+      : `<div class="media-slot">[IMAGEN pendiente]</div>`;
+  } else if (q.type === 'audio') {
+    media = q.media
+      ? `<div class="media-slot"><audio controls src="${esc(q.media)}"></audio></div>`
+      : `<div class="media-slot">[AUDIO pendiente]</div>`;
+  }
+
+  const fmt = q.fmt || 'open';
+  let input = '';
+  if (fmt === 'tf') {
+    input = `<div class="choices row" id="choices">
+      <button onclick="pickTF(true)">Verdadero</button>
+      <button onclick="pickTF(false)">Falso</button>
+    </div>`;
+  } else if (fmt === 'test') {
+    input = `<div class="choices" id="choices">${q.options.map((o, i) =>
+      `<button onclick="pickOption(${i})">${String.fromCharCode(65 + i)}. ${esc(o)}</button>`).join('')}</div>`;
+  } else if (fmt === 'fill') {
+    input = `<div class="fill-row" id="choices">
+      <input id="fillInput" placeholder="Escribe la respuesta" onkeydown="if(event.key==='Enter')checkFill()">
+      <button onclick="checkFill()">Comprobar</button>
+    </div>`;
+  } else {
+    input = `<div class="modal-actions" id="choices" style="justify-content:flex-start;margin-top:0">
+      <button class="ghost" onclick="reveal()">Ver respuesta</button>
+    </div>`;
+  }
+
+  const awardButtons = state.teams.map((t, i) =>
+    `<button class="small" onclick="award(${i})">${esc(t.name)} +1</button>`
+  ).join('');
+
+  document.getElementById('modal').style.setProperty('--c', cat.color);
+  document.getElementById('modal').innerHTML = `
+    <div class="tag">${esc(cat.name)} · ${esc(state.teams[state.turn].name)}</div>
+    <div class="question">${esc(q.q)}</div>
+    ${media}
+    ${input}
+    <div class="answer" id="answer"></div>
+    <div class="award" id="award">
+      <span>¿Quién acierta?</span>
+      ${awardButtons}
+      <button class="small ghost" onclick="closeModal()">Nadie</button>
+    </div>`;
+  document.getElementById('overlay').classList.add('open');
+  render();
+}
+
+function revealAnswer(html) {
+  const el = document.getElementById('answer');
+  el.innerHTML = html;
+  el.classList.add('show');
+  document.getElementById('award').classList.add('show');
+  const ch = document.getElementById('choices');
+  if (ch) ch.style.display = 'none';
+}
+
+function reveal() {
+  revealAnswer(`Respuesta: ${esc(state.current.q.a)}`);
+}
+
+function pickOption(i) {
+  const q = state.current.q;
+  const ok = i === q.a;
+  document.querySelectorAll('#choices button').forEach((b, j) => {
+    if (j === q.a) b.classList.add('ok');
+    else if (j === i) b.classList.add('bad');
+    b.disabled = true;
+  });
+  revealAnswer(`${ok ? '¡Correcto!' : 'Fallaste.'} Respuesta: ${esc(q.options[q.a])}`);
+}
+
+function pickTF(value) {
+  const q = state.current.q;
+  const ok = value === q.a;
+  const btns = document.querySelectorAll('#choices button');
+  btns.forEach(b => b.disabled = true);
+  const chosen = value ? btns[0] : btns[1];
+  const correct = q.a ? btns[0] : btns[1];
+  chosen.classList.add(ok ? 'ok' : 'bad');
+  correct.classList.add('ok');
+  revealAnswer(`${ok ? '¡Correcto!' : 'Fallaste.'} La respuesta es: ${q.a ? 'Verdadero' : 'Falso'}`);
+}
+
+function checkFill() {
+  const q = state.current.q;
+  const val = document.getElementById('fillInput').value;
+  const ok = norm(val) === norm(q.a);
+  const input = document.getElementById('fillInput');
+  input.disabled = true;
+  input.style.borderColor = ok ? '#43a047' : '#e53935';
+  revealAnswer(`${ok ? '¡Correcto!' : 'Revisa la respuesta.'} Respuesta: ${esc(q.a)}`);
+}
+
+function award(i) {
+  state.teams[i].score += 1;
+  state.pendingAdvance = false;
+  closeModal();
+}
+
+/* Cerrar una pregunta pasa el turno al siguiente equipo */
+function closeModal(e) {
+  if (e && e.target !== document.getElementById('overlay')) return;
+  document.getElementById('overlay').classList.remove('open');
+  if (state.pendingAdvance) {
+    nextTurn();
+    state.pendingAdvance = false;
+  }
+  render();
+}
+
+function openComodin() {
+  const txt = PRUEBAS_ABSURDAS[Math.floor(Math.random() * PRUEBAS_ABSURDAS.length)];
+  state.pendingAdvance = false;
+  document.getElementById('modal').style.setProperty('--c', '#ffd23f');
+  document.getElementById('modal').innerHTML = `
+    <div class="tag">Comodín · Pruebas absurdas</div>
+    <div class="question">${esc(txt)}</div>
+    <div class="modal-actions"><button class="ghost" onclick="closeModal()">Cerrar</button></div>`;
+  document.getElementById('overlay').classList.add('open');
+}
+
+render();
+</script>
+</body>
+</html>
